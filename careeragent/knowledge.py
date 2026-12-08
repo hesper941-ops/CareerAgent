@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -88,14 +89,18 @@ class Knowledge:
     def decode(row: dict) -> dict:
         return row | {"profile": json.loads(row["profile"]), "directions": json.loads(row["directions"])}
 
-    def add(self, label: str, filename: str, content: bytes, directions: list[str]) -> dict:
+    def add(
+        self, label: str, filename: str, content: bytes, directions: list[str],
+        *, recommend: Callable[[Profile], list[str]] | None = None,
+    ) -> dict:
         label = label.strip()
         if not label or len(label) > 100:
             raise ValueError("简历名称应为 1 到 100 个字符。")
         filename = Path(filename.replace("\\", "/")).name
         digest = hashlib.sha256(content).hexdigest()
         profile = extract_resume(filename, content)
-        tags = list(dict.fromkeys(tag.strip() for tag in directions if tag.strip()))
+        supplied = directions or (recommend(profile) if recommend else [])
+        tags = list(dict.fromkeys(tag.strip() for tag in supplied if tag.strip()))
         with self.db.transaction() as conn:
             existing = conn.execute(
                 "SELECT id FROM resumes WHERE label=? AND digest=?", (label, digest)
@@ -114,6 +119,15 @@ class Knowledge:
                 )
                 resume_id = cursor.lastrowid
         return self.get(resume_id)
+
+    def set_directions(self, resume_id: int, directions: list[str]) -> None:
+        tags = list(dict.fromkeys(tag.strip() for tag in directions if tag.strip()))
+        with self.db.transaction() as conn:
+            if not conn.execute(
+                "UPDATE resumes SET directions=? WHERE id=?",
+                (json.dumps(tags, ensure_ascii=False), resume_id),
+            ).rowcount:
+                raise ValueError("简历版本不存在。")
 
     def get(self, resume_id: int) -> dict:
         row = self.db.one("SELECT * FROM resumes WHERE id=?", (resume_id,))

@@ -3,7 +3,7 @@ from dataclasses import asdict, dataclass
 
 from .config import Preferences
 from .jobs import city_key, normalize
-from .knowledge import redact_contact
+from .knowledge import Profile, redact_contact
 from .llm import JSONModel, LLMError
 
 ALIASES = {
@@ -23,6 +23,15 @@ def contains(text: str, word: str) -> bool:
     if word.isascii() and word.replace(" ", "").isalnum():
         return bool(re.search(r"(?<![a-z0-9])" + re.escape(word) + r"(?![a-z0-9])", text, re.I))
     return word.casefold() in text.casefold()
+
+
+def resume_directions(profile: Profile, directions: tuple[str, ...]) -> list[str]:
+    text = "\n".join(asdict(profile).values())
+    counts = {
+        direction: sum(1 for term in set((direction, *ALIASES.get(direction, ()))) if contains(text, term))
+        for direction in directions
+    }
+    return sorted((direction for direction in directions if counts[direction]), key=counts.get, reverse=True)[:3]
 
 
 def hard_filters(job: dict, pref: Preferences) -> tuple[list[str], list[str]]:

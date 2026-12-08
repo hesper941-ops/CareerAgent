@@ -38,7 +38,7 @@ class AnalysisAgent:
             "model": self.settings.model if self.model else None,
             "base": self.settings.base_url if self.model else None,
             "share": self.settings.share_profile,
-            "resumes": [row["id"] for row in self.resumes],
+            "resumes": [(row["id"], row["directions"]) for row in self.resumes],
             "weights": self.weights,
         }
         value = json.dumps(data, ensure_ascii=False, sort_keys=True)

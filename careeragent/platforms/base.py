@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 class BrowserState(StrEnum):
     CLOSED = "closed"
+    OPENING = "opening"
     OPEN = "open"
     LOGIN = "login_required"
     PAUSED = "paused"

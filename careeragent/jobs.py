@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import unicodedata
@@ -8,6 +9,7 @@ from .platforms import PLATFORMS
 from .storage import Database, utc_now
 
 JOB_FIELDS = ("title", "company", "city", "area", "employment", "education", "jd")
+LOCAL_SOURCE = "manual"
 TRACKING = {"ka", "securityid", "tracking", "sessionid", "ref", "source", "spm", "position", "lid"}
 
 
@@ -55,6 +57,17 @@ def source_key(platform: str, url: str) -> str:
     return urlunsplit((host.scheme, host.netloc, path, urlencode(params), ""))
 
 
+def platform_for_url(url: str) -> str:
+    for key, platform in PLATFORMS.items():
+        try:
+            platform.check_url(url)
+            source_key(key, url)
+        except ValueError:
+            continue
+        return key
+    raise ValueError("请填写 BOSS 直聘或智联招聘的岗位详情链接。")
+
+
 @dataclass(frozen=True)
 class JobInput:
     platform: str
@@ -76,12 +89,13 @@ class JobInput:
         if any(not isinstance(value, str) for value in data.values()):
             raise ValueError("岗位字段应为文本。")
         data = {key: value.strip() for key, value in data.items()}
-        if data["platform"] not in PLATFORMS:
-            raise ValueError("平台应为 boss 或 zhilian。")
         if not normalize(data["title"]) or not company_key(data["company"]):
             raise ValueError("请填写岗位名称和公司名称。")
-        PLATFORMS[data["platform"]].check_url(data["url"])
-        source_key(data["platform"], data["url"])
+        if data["platform"] == LOCAL_SOURCE:
+            if data["url"]:
+                raise ValueError("带官网链接的岗位应选择对应平台。")
+        elif platform_for_url(data["url"]) != data["platform"]:
+            raise ValueError("岗位链接与所选平台不一致。")
         for key, value in data.items():
             if len(value) > {"jd": 16000, "url": 2500}.get(key, 240):
                 raise ValueError(f"岗位字段 {key} 超出长度限制。")
@@ -108,7 +122,13 @@ class Jobs:
 
     @staticmethod
     def _import(conn, item: JobInput) -> int:
-        key = source_key(item.platform, item.url)
+        key = (
+            hashlib.sha256(json.dumps(
+                [normalize(item.title), company_key(item.company), city_key(item.city),
+                 area_key(item.area, item.city), item.jd], ensure_ascii=False,
+            ).encode()).hexdigest()
+            if item.platform == LOCAL_SOURCE else source_key(item.platform, item.url)
+        )
         timestamp = utc_now()
         source = conn.execute(
             "SELECT job_id FROM job_sources WHERE platform=? AND source_key=?", (item.platform, key)
@@ -157,6 +177,24 @@ class Jobs:
             (job_id, item.platform, key, item.url, timestamp),
         )
         return job_id
+
+    def attach_source(self, job_id: int, url: str) -> None:
+        url = url.strip()
+        platform = platform_for_url(url)
+        key = source_key(platform, url)
+        with self.db.transaction() as conn:
+            existing = conn.execute(
+                "SELECT job_id FROM job_sources WHERE platform=? AND source_key=?", (platform, key)
+            ).fetchone()
+            if existing and existing["job_id"] != job_id:
+                raise ValueError("该链接已属于另一条岗位。请在原岗位继续处理，以防重复投递。")
+            if not conn.execute("SELECT 1 FROM jobs WHERE id=?", (job_id,)).fetchone():
+                raise ValueError("岗位不存在。")
+            conn.execute(
+                """INSERT INTO job_sources (job_id, platform, source_key, url, imported_at) VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(platform, source_key) DO UPDATE SET url=excluded.url, imported_at=excluded.imported_at""",
+                (job_id, platform, key, url, utc_now()),
+            )
 
     def get(self, job_id: int) -> dict:
         row = self.db.one("SELECT * FROM jobs WHERE id=?", (job_id,))
