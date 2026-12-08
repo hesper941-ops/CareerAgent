@@ -10,6 +10,7 @@ from .widgets import launch
 
 SESSION_LABELS = {
     BrowserState.CLOSED: ("窗口已关闭", "neutral"),
+    BrowserState.OPENING: ("正在打开", "neutral"),
     BrowserState.OPEN: ("窗口已打开", "positive"),
     BrowserState.LOGIN: ("需要登录", "pending"),
     BrowserState.PAUSED: ("访问暂停", "pending"),
@@ -19,7 +20,7 @@ SESSION_LABELS = {
 
 def render(db: Database, paths: Paths) -> None:
     st.title("平台管理")
-    st.caption("在官网窗口登录、完成验证并查看实际登录状态。")
+    st.caption("同一平台的登录、搜索和职位详情共用一个浏览器窗口。")
     prefs = Preferences.load(paths)
     if prefs.directions:
         st.caption("搜索方向  " + "、".join(prefs.directions))
@@ -30,6 +31,8 @@ def render(db: Database, paths: Paths) -> None:
             st.subheader(platform.label)
             st.html(chip(*SESSION_LABELS[status]))
             st.caption(STATUS_TEXT[status])
+            if status == BrowserState.ERROR:
+                st.link_button("在当前浏览器打开官网登录页", platform.login_url)
             with st.container(key=f"ca_platform_controls_{key}"):
                 login, search, recover = st.columns(3)
                 if login.button("人工登录", key=f"login_{key}", disabled=status == BrowserState.PAUSED):
