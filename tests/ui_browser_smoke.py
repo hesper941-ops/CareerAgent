@@ -100,6 +100,14 @@ def no_overflow(page) -> None:
     ), f"Horizontal overflow at {page.viewport_size}"
 
 
+def choose_option(page, selectbox, text: str) -> None:
+    trigger = selectbox.get_by_role("button", name="Open", exact=True)
+    if not trigger.count():
+        trigger = selectbox.locator("[data-baseweb=select], [role=combobox]").first
+    trigger.click()
+    page.get_by_role("option", name=text, exact=True).click()
+
+
 def interact(url: str, output: Path, channel: str) -> None:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=None if channel == "chromium" else channel, headless=True)
@@ -163,14 +171,9 @@ def interact(url: str, output: Path, channel: str) -> None:
         search.press("Enter")
         expect(page.locator(".ca-job")).to_have_count(6)
         source_filter = page.locator(".st-key-ca_filters").get_by_test_id("stSelectbox").nth(1)
-        source_trigger = source_filter.locator(
-            "[data-baseweb=select], [role=combobox], button[aria-haspopup=listbox]"
-        ).first
-        source_trigger.click()
-        page.get_by_role("option", name="智联招聘", exact=True).click()
+        choose_option(page, source_filter, "智联招聘")
         expect(page.locator(".ca-job")).to_have_count(5)
-        source_trigger.click()
-        page.get_by_role("option", name="全部平台", exact=True).click()
+        choose_option(page, source_filter, "全部平台")
         target = page.get_by_role("button", name="选择岗位 嵌入式开发实习生", exact=False)
         target.focus()
         expect(target).to_be_focused()
@@ -181,11 +184,10 @@ def interact(url: str, output: Path, channel: str) -> None:
         page.get_by_role("button", name="确认并打开官网").click()
         expect(page.get_by_role("heading", name="求职进度")).to_be_visible()
         expect(page.get_by_role("heading", name="等待官网结果")).to_be_visible()
-        select = page.get_by_test_id("stSelectbox").filter(
+        result_select = page.get_by_test_id("stSelectbox").filter(
             has=page.get_by_text("核实的官网结果", exact=True)
-        ).locator("[data-baseweb=select], [role=combobox], button[aria-haspopup=listbox]").first
-        select.click()
-        page.get_by_role("option", name="已核实成功", exact=True).click()
+        )
+        choose_option(page, result_select, "已核实成功")
         page.get_by_role("button", name="登记官网结果").click()
         expect(page.get_by_role("heading", name="等待官网结果")).to_have_count(0)
         expect(page.locator("strong").filter(has_text="沟通 · 已确认完成")).to_be_visible()
@@ -226,6 +228,8 @@ def interact(url: str, output: Path, channel: str) -> None:
         page.get_by_role("tab", name="定时任务").click()
         page.get_by_text("启用定时 Agent", exact=True).click()
         page.get_by_role("button", name="保存定时任务").click()
+        next_run = page.get_by_text("下次运行 ·", exact=False)
+        expect(next_run).not_to_have_text("下次运行 · —")
         page.get_by_role("tab", name="高级设置").click()
         page.get_by_text("开发测试模式", exact=True).click()
         sidebar.get_by_text("求职工作台", exact=True).click()
