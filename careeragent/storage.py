@@ -34,6 +34,40 @@ MIGRATIONS = (
             flags TEXT NOT NULL, created_at TEXT NOT NULL
         )""",
     ),
+    (
+        """CREATE TABLE applications (
+            id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id),
+            source_id INTEGER NOT NULL REFERENCES job_sources(id), url TEXT NOT NULL,
+            resume_id INTEGER REFERENCES resumes(id), kind TEXT NOT NULL, message TEXT NOT NULL,
+            status TEXT NOT NULL, job_revision INTEGER NOT NULL,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            UNIQUE(job_id, kind), CHECK(kind IN ('greet', 'apply')),
+            CHECK(status IN ('pending', 'approved', 'in_progress', 'sent', 'cancelled'))
+        )""",
+        """CREATE TABLE application_events (
+            id INTEGER PRIMARY KEY, application_id INTEGER NOT NULL REFERENCES applications(id),
+            status TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE messages (
+            id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id),
+            direction TEXT NOT NULL CHECK(direction IN ('hr', 'me')), content TEXT NOT NULL,
+            signal TEXT NOT NULL CHECK(signal IN ('positive', 'neutral', 'negative')),
+            analysis TEXT NOT NULL DEFAULT '', suggestion TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE interviews (
+            id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id),
+            stage TEXT NOT NULL, scheduled_at TEXT, note TEXT NOT NULL, created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE feedback (
+            id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id),
+            decision TEXT NOT NULL CHECK(decision IN ('accept', 'reject')),
+            direction TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX messages_job ON messages(job_id, id)",
+        "CREATE INDEX interviews_job ON interviews(job_id, id)",
+        "CREATE INDEX feedback_job ON feedback(job_id, id)",
+    ),
 )
 
 
