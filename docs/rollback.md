@@ -7,7 +7,7 @@ SQLite 数据库位于 `data/careeragent.sqlite3`。启动时检查 `PRAGMA user
 | v0.3.0 | 1，简历 |
 | v0.4.0 | 2，岗位与评分 |
 | v0.5.0 | 3，审核、沟通、面试与反馈 |
-| v1.0.0 | 4，调度与操作日志 |
+| v1.0.0、v1.0.1 | 4，调度与操作日志 |
 
 1. 停止 Streamlit、调度进程和浏览器窗口。先用当前版本执行 `python -m careeragent.runner backup`，保留最新数据。
 2. 用独立目录检出目标标签。在源代码目录以 PowerShell 执行以下命令。示例回退到 `v0.5.0`。
