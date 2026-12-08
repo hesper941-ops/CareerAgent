@@ -8,14 +8,16 @@ import streamlit as st
 from careeragent.agent import AnalysisAgent
 from careeragent.config import PROJECT, Paths
 from careeragent.followup import Followup
-from careeragent.jobs import Jobs
+from careeragent.intake import parse_jd, read_feed
+from careeragent.jobs import LOCAL_SOURCE, Jobs, platform_for_url
 from careeragent.knowledge import Knowledge
-from careeragent.outreach import ACTIONS, Outreach, prepare_draft
+from careeragent.outreach import Outreach, prepare_draft
 from careeragent.platforms import PLATFORMS
 from careeragent.runner import Tasks, execute
 from careeragent.storage import Database
 
 from .design import chip, icon, metrics
+from .tracking_view import review
 from .widgets import example_url, launch, local_time
 
 FILTERS = {
@@ -40,50 +42,49 @@ def finish_import(message: str) -> None:
     st.rerun()
 
 
-@st.dialog("导入岗位", width="large")
-def importer(db: Database, jobs: Jobs) -> None:
-    manual, batch, demo = st.tabs(("手动录入", "JSON 导入", "模拟岗位"))
-    with manual, st.form("job_import"):
-        left, right = st.columns(2)
-        platform = left.selectbox("招聘平台", list(PLATFORMS), format_func=lambda key: PLATFORMS[key].label)
-        url = right.text_input("职位详情链接")
-        title = left.text_input("岗位名称")
-        company = right.text_input("公司名称")
-        city = left.text_input("城市")
-        area = right.text_input("工作区域或地点")
-        employment = left.text_input("求职类型")
-        education = right.text_input("学历要求")
-        jd = st.text_area("岗位描述", help="可填写自己记录的岗位要点。")
-        if st.form_submit_button("保存岗位", type="primary"):
-            try:
-                refs = jobs.import_batch([dict(
-                    platform=platform, url=url, title=title, company=company, city=city,
-                    area=area, employment=employment, education=education, jd=jd,
-                )])
-                Tasks(db).log("job_import", f"jobs={refs[0]}")
-            except ValueError as exc:
-                st.error(str(exc))
-            else:
-                finish_import("岗位已保存。")
-    with batch:
-        upload = st.file_uploader("岗位 JSON 文件", type=["json"], help="UTF-8 编码。每批最多 200 条来源。")
-        if st.button("导入 JSON", type="primary", disabled=upload is None):
-            try:
-                if upload.size > 2_000_000:
-                    raise ValueError("岗位 JSON 应不超过 2 MB。")
+@st.dialog("添加岗位", width="large")
+def importer(db: Database, jobs: Jobs, agent: AnalysisAgent) -> None:
+    text = st.text_area("粘贴 JD", help="可一并粘贴岗位名称、公司、地点和官方详情链接。", max_chars=16000)
+    if st.button("解析 JD", icon=":material/document_scanner:"):
+        try:
+            st.session_state["ca_parsed_jd"] = parse_jd(text, agent.model)
+        except ValueError as exc:
+            st.error(str(exc))
+    data = st.session_state.get("ca_parsed_jd")
+    if data:
+        with st.form("job_import"):
+            left, right = st.columns(2)
+            title = left.text_input("岗位名称", data["title"])
+            company = right.text_input("公司名称", data["company"])
+            city = left.text_input("城市", data["city"])
+            area = right.text_input("工作区域或地点", data["area"])
+            employment = left.text_input("求职类型", data["employment"])
+            education = right.text_input("学历要求", data["education"])
+            url = st.text_input("官网详情链接（选填）", data["url"])
+            if st.form_submit_button("保存岗位", type="primary"):
                 try:
-                    raw = json.loads(upload.getvalue().decode("utf-8-sig"))
-                except (ValueError, UnicodeError) as exc:
-                    raise ValueError("请上传 UTF-8 编码的有效岗位 JSON。") from exc
-                refs = jobs.import_batch(raw)
-                Tasks(db).log("job_import_batch", f"sources={len(refs)} jobs={len(set(refs))}")
+                    refs = jobs.import_batch([dict(
+                        platform=platform_for_url(url.strip()) if url.strip() else LOCAL_SOURCE,
+                        url=url, title=title, company=company, city=city, area=area,
+                        employment=employment, education=education, jd=data["jd"],
+                    )])
+                except ValueError as exc:
+                    st.error(str(exc))
+                else:
+                    Tasks(db).log("job_import", f"jobs={refs[0]}")
+                    st.session_state.pop("ca_parsed_jd", None)
+                    finish_import("岗位已保存。")
+    with st.expander("高级导入"):
+        upload = st.file_uploader("岗位 JSON 文件", type=["json"], help="UTF-8 编码，每批最多 200 条。")
+        if st.button("导入 JSON", disabled=upload is None):
+            try:
+                refs = jobs.import_batch(read_feed(upload.getvalue()))
             except ValueError as exc:
                 st.error(str(exc))
             else:
+                Tasks(db).log("job_import_batch", f"sources={len(refs)} jobs={len(set(refs))}")
                 finish_import(f"已记录 {len(refs)} 条来源，关联 {len(set(refs))} 个岗位。")
-    with demo:
-        st.caption("载入虚构的招聘岗位，体验筛选和审核流程。")
-        if st.button("加载模拟岗位", icon=":material/science:"):
+        if (db.path.parent / "development_mode").exists() and st.button("加载模拟岗位"):
             raw = json.loads((PROJECT / "examples/jobs.synthetic.json").read_text(encoding="utf-8"))
             jobs.import_batch(raw)
             Tasks(db).log("job_import_demo", "synthetic")
@@ -91,66 +92,66 @@ def importer(db: Database, jobs: Jobs) -> None:
 
 
 def job_actions(db: Database, paths: Paths, jobs: Jobs, job: dict, agent: AnalysisAgent, sources: list) -> None:
-    for source in sources:
+    official = [source for source in sources if source["url"]]
+    for source in official:
         platform = PLATFORMS[source["platform"]]
         if example_url(source["url"]):
             st.caption(f"{platform.label} · 模拟来源")
-        else:
-            if st.button(f"打开{platform.label}职位", key=f"detail_{source['id']}"):
-                try:
-                    launch(db, paths, source["platform"], source["url"])
-                except ValueError as exc:
-                    st.error(str(exc))
-
-    if job["state"] != "filtered":
-        knowledge = Knowledge(db)
-        resumes = {row["id"]: row for row in knowledge.versions()}
-        key = f"draft_{job['id']}_{job['revision']}"
-        with st.expander("准备沟通或简历投递"):
-            if st.button("生成个性化招呼语", key=f"generate_{key}"):
-                selected, message = prepare_draft(jobs, knowledge, job["id"], agent.model, agent.settings.share_profile)
-                st.session_state[f"resume_{key}"] = selected
-                st.session_state[f"message_{key}"] = message
-            with st.form(key):
-                source_options = {item["id"]: item for item in sources}
-                source_id = st.selectbox(
-                    "沟通或投递渠道", list(source_options),
-                    format_func=lambda item: PLATFORMS[source_options[item]["platform"]].label,
-                )
-                kind = st.selectbox("操作", list(ACTIONS), format_func=ACTIONS.get)
-                resume_id = st.selectbox(
-                    "简历版本", [None, *resumes],
-                    format_func=lambda item: "暂不选择" if item is None else
-                    f"{resumes[item]['label']} · v{resumes[item]['version']}",
-                    key=f"resume_{key}",
-                )
-                message = st.text_area("招呼文案", max_chars=1500, key=f"message_{key}")
-                if st.form_submit_button("加入待审核", type="primary"):
+        elif st.button(f"打开{platform.label}职位", key=f"detail_{source['id']}"):
+            try:
+                launch(db, paths, source["platform"], source["url"])
+            except ValueError as exc:
+                st.error(str(exc))
+    if not official:
+        with st.expander("补充官网详情链接"):
+            with st.form(f"attach_{job['id']}"):
+                url = st.text_input("官网详情链接")
+                if st.form_submit_button("保存链接"):
                     try:
-                        Outreach(db).draft(job["id"], source_id, kind, resume_id, message, job["revision"])
+                        jobs.attach_source(job["id"], url)
                     except ValueError as exc:
                         st.error(str(exc))
                     else:
-                        st.success("草稿已加入待审核。")
-    memory = Followup(db)
-    previous = memory.feedback(job["id"])
-    with st.expander("记录接受或拒绝"):
+                        st.rerun()
+    if official and job["state"] != "filtered":
+        outreach = Outreach(db)
+        active = {row["kind"] for row in outreach.applications()
+                  if row["job_id"] == job["id"] and row["status"] not in {"cancelled"}}
+        available = next((kind for kind in ("greet", "apply") if kind not in active), None)
+        if not active and st.button("准备待审核草稿", key=f"prepare_{job['id']}"):
+            try:
+                resume, message = prepare_draft(jobs, Knowledge(db), job["id"], agent.model, agent.settings.share_profile)
+                outreach.draft(job["id"], official[0]["id"], "greet", resume, message, job["revision"])
+                st.success("已加入待审核。")
+            except ValueError as exc:
+                st.error(str(exc))
+        elif available and active and st.button(
+            "准备其他操作", key=f"prepare_more_{job['id']}", help="只在需要额外沟通或投递时使用。"
+        ):
+            try:
+                resume, message = prepare_draft(jobs, Knowledge(db), job["id"], agent.model, agent.settings.share_profile)
+                outreach.draft(job["id"], official[0]["id"], available, resume, message, job["revision"])
+                st.success("已加入待审核。")
+            except ValueError as exc:
+                st.error(str(exc))
+    with st.expander("记录偏好例外"):
+        memory = Followup(db)
+        previous = memory.feedback(job["id"])
         if previous:
             last = previous[0]
             st.caption("最近反馈 · " + ("接受" if last["decision"] == "accept" else "拒绝"))
             st.text(last["reason"])
         with st.form(f"feedback_{job['id']}"):
             decision = st.selectbox("评价", ("accept", "reject"), format_func={"accept": "接受", "reject": "拒绝"}.get)
-            direction = st.selectbox("调整哪个方向的权重", ("", *agent.preferences.directions),
+            direction = st.selectbox("调整方向", ("", *agent.preferences.directions),
                                      format_func=lambda value: value or "不调整方向")
-            reason = st.text_area("评价原因")
+            reason = st.text_area("原因")
             if st.form_submit_button("保存反馈"):
                 try:
                     memory.add_feedback(job["id"], decision, direction, reason)
+                    st.rerun()
                 except ValueError as exc:
                     st.error(str(exc))
-                else:
-                    st.success("反馈已记录，将参与下次筛选。")
 
 
 def render_details(db: Database, paths: Paths, jobs: Jobs, job: dict, agent: AnalysisAgent, sources: list) -> None:
@@ -163,7 +164,7 @@ def render_details(db: Database, paths: Paths, jobs: Jobs, job: dict, agent: Ana
     )
     score = job["score"]
     if score is None:
-        result = '<p class="ca-copy">启动分析后可查看匹配度和推荐理由。</p>'
+        result = '<p class="ca-copy">启动 Agent 后可查看匹配度和推荐理由。</p>'
     else:
         source = SOURCES[job["source"]]
         result = (
@@ -177,7 +178,7 @@ def render_details(db: Database, paths: Paths, jobs: Jobs, job: dict, agent: Ana
         f'<div class="ca-match-head"><h3>匹配度</h3>{chip(label, tone)}</div>{result}</div>'
     )
     if job["stale"]:
-        st.info("当前显示上次的分析结果。可启动分析更新评分。")
+        st.info("当前显示上次的分析结果。可启动 Agent 更新评分。")
     for flag in json.loads(job["flags"] or "[]"):
         st.caption("需核对 · " + flag)
     st.html(
@@ -202,7 +203,7 @@ def select_job(job_id: int) -> None:
 def job_row(job: dict, selected: bool) -> None:
     label, tone = STATES[job["view_state"]]
     grouping = " · ".join(job[key] for key in ("company", "area") if job[key])
-    platforms = " / ".join(PLATFORMS[key].label for key in job["platforms"])
+    platforms = " / ".join(PLATFORMS[key].label if key in PLATFORMS else "本地 JD" for key in job["platforms"])
     score = "—" if job["score"] is None or job["stale"] else job["score"]
     active = " ca-job--selected" if selected else ""
     with st.container(key=f'ca_job_{job["id"]}'):
@@ -228,8 +229,9 @@ def listing(catalog: list[dict]) -> dict | None:
         ).strip().casefold()
         state_key = state.selectbox("状态", list(FILTERS), format_func=FILTERS.get, on_change=reset_page)
         platform = source.selectbox(
-            "来源", ["all", *PLATFORMS],
-            format_func=lambda value: "全部平台" if value == "all" else PLATFORMS[value].label,
+            "来源", ["all", *PLATFORMS, LOCAL_SOURCE],
+            format_func=lambda value: PLATFORMS[value].label if value in PLATFORMS else
+            ("全部平台" if value == "all" else "本地 JD"),
             on_change=reset_page,
         )
     visible = [
@@ -263,7 +265,7 @@ def listing(catalog: list[dict]) -> dict | None:
 def overview(db: Database, count: int) -> None:
     totals = db.one(
         """SELECT
-           (SELECT COUNT(DISTINCT job_id) FROM applications WHERE status='pending') AS pending,
+           (SELECT COUNT(DISTINCT job_id) FROM applications WHERE status IN ('pending','approved')) AS pending,
            (SELECT COUNT(DISTINCT job_id) FROM applications WHERE status='sent' AND kind='apply') AS sent,
            (SELECT COUNT(*) FROM messages WHERE direction='hr') AS replies,
            (SELECT COUNT(DISTINCT job_id) FROM interviews WHERE stage IN ('scheduled','interviewed')) AS interviews"""
@@ -307,36 +309,54 @@ def render(db: Database, paths: Paths) -> None:
     with st.container(key="ca_home"):
         with st.container(key="ca_header"):
             head, actions = st.columns([1.45, 1], vertical_alignment="center")
-            head.title("求职总览")
+            head.title("求职工作台")
             if context:
                 head.html(f'<p class="ca-context">{icon("location_on")}{escape(context)}</p>')
             entry, run = actions.columns(2)
-            if entry.button("导入岗位", icon=":material/add:"):
-                importer(db, jobs)
-            request_run = run.button("启动分析", icon=":material/auto_awesome:", type="primary")
+            if entry.button("添加岗位", icon=":material/add:"):
+                st.session_state.pop("ca_parsed_jd", None)
+                importer(db, jobs, agent)
+            settings = tasks.settings()
+            history = tasks.history()
+            latest = history[0] if history else None
+            running = bool(latest and latest["status"] == "running")
+            action = "继续 Agent" if settings["paused"] else "暂停 Agent" if running else "启动 Agent"
+            request_run = run.button(action, icon=":material/auto_awesome:", type="primary")
         notice = st.session_state.pop("ca_import_notice", None)
         if notice:
             st.success(notice)
         summary = st.empty()
         with st.container(key="ca_taskbar"):
             info, command = st.columns([1.9, 1], vertical_alignment="center")
-            history = tasks.history()
-            status = (
-                f'最近分析  {local_time(history[0]["started_at"])} · {RUN_STATES[history[0]["status"]]}'
-                if history else "暂无分析记录"
+            status = "Agent 已暂停" if settings["paused"] else (
+                f'最近运行  {local_time(latest["started_at"])} · {RUN_STATES[latest["status"]]}'
+                if latest else "暂无 Agent 运行记录"
             )
             info.html(f'<div class="ca-task-line">{icon("schedule")}<span>{status}</span></div>')
-            with command.popover("分析选项", icon=":material/tune:"):
-                force = st.checkbox("重新评估全部", help="本次最多评估 30 个岗位。")
-                st.button("刷新岗位", icon=":material/refresh:")
+            with command.popover("运行选项", icon=":material/tune:"):
+                force = st.checkbox("重算已评估岗位")
+                if settings["schedule_enabled"] and not settings["paused"] and not running:
+                    if st.button("暂停 Agent", key="pause_schedule"):
+                        tasks.set_paused(True)
+                        st.rerun()
+                if running:
+                    st.button("刷新运行状态")
         if request_run:
+            if running and not settings["paused"]:
+                tasks.set_paused(True)
+                st.rerun()
+            if settings["paused"]:
+                tasks.set_paused(False)
             run_id = tasks.claim("manual")
-            if run_id is None:
-                st.warning("任务已暂停，或已有任务正在运行。")
-            else:
+            if run_id is not None:
                 Thread(target=execute, args=(db, paths, run_id), kwargs={"force": force}, daemon=True).start()
-                st.success("分析任务已启动。")
-        with st.container(key="ca_workspace"):
+                st.rerun()
+            if settings["paused"]:
+                st.rerun()
+        if running and not settings["paused"]:
+            refresh_results(db, latest["id"])
+        recommended, reviewing = st.tabs(("岗位推荐", "待审核"))
+        with recommended, st.container(key="ca_workspace"):
             left, right = st.columns([1, 1.12], gap="medium")
             with left, st.container(border=True, key="ca_list"):
                 st.html(
@@ -347,8 +367,17 @@ def render(db: Database, paths: Paths) -> None:
             with right, st.container(border=True, key="ca_detail"):
                 st.html('<h2 id="ca-details">岗位详情</h2>')
                 if selected is None:
-                    st.caption("在岗位列表中选择一条记录，查看匹配结果和后续操作。")
+                    st.caption("选择岗位后查看匹配结果。")
                 else:
                     render_details(db, paths, jobs, selected, agent, source_rows[selected["id"]])
+        with reviewing:
+            review(db, paths, agent)
         with summary.container():
             overview(db, len(catalog))
+
+
+@st.fragment(run_every=2)
+def refresh_results(db: Database, run_id: int) -> None:
+    row = db.one("SELECT status FROM task_runs WHERE id=?", (run_id,))
+    if row and row["status"] != "running":
+        st.rerun()

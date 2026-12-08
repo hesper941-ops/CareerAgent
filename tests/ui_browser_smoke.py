@@ -21,7 +21,7 @@ from careeragent.knowledge import Knowledge
 from careeragent.outreach import Outreach
 from careeragent.platforms import PLATFORMS
 from careeragent.platforms.browser import BrowserState, write_status
-from careeragent.runner import Tasks, execute
+from careeragent.runner import Tasks
 from careeragent.storage import Database
 from careeragent.ui.widgets import SHANGHAI
 
@@ -68,10 +68,12 @@ def seed(home: Path) -> None:
     memory.add_message(ids[1], "hr", "请确认技术面试时间。")
     memory.add_interview(ids[1], "scheduled", datetime(2026, 12, 15, 14, tzinfo=SHANGHAI), "模拟技术面试")
     tasks = Tasks(db)
-    execute(db, paths, tasks.claim("manual"))
-    agent = AnalysisAgent.load(db, paths)
-    for job in agent.candidates(jobs, force=False):
-        jobs.save_analysis(job["id"], job["revision"], agent.input_key, agent.score(job))
+    run_id = tasks.claim("manual")
+    for _ in range(2):
+        agent = AnalysisAgent.load(db, paths)
+        for job in agent.candidates(jobs, force=False):
+            jobs.save_analysis(job["id"], job["revision"], agent.input_key, agent.score(job))
+    tasks.finish(run_id, "completed", json.dumps({"analyzed": len(ids)}))
     write_status(paths.data, PLATFORMS["zhilian"], BrowserState.PAUSED)
 
 
@@ -106,8 +108,8 @@ def interact(url: str, output: Path, channel: str) -> None:
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(url, wait_until="domcontentloaded")
-        expect(page.get_by_role("heading", name="求职总览")).to_be_visible(timeout=15000)
-        expect(page.get_by_role("button", name="启动分析")).to_be_visible(timeout=15000)
+        expect(page.get_by_role("heading", name="求职工作台")).to_be_visible(timeout=15000)
+        expect(page.get_by_role("button", name="启动 Agent")).to_be_visible(timeout=15000)
         expect(page.get_by_role("button", name="选择岗位", exact=False).last).to_be_attached()
         expect(page.locator(".ca-metric dd")).to_have_text(["8", "1", "1", "2", "1"])
         no_overflow(page)
@@ -120,9 +122,9 @@ def interact(url: str, output: Path, channel: str) -> None:
                   '[data-testid="stSidebar"][aria-expanded="false"], [data-testid="stSidebar"][data-collapsed="true"]'
                 ) !== null""", timeout=8000)
             page.get_by_test_id("stMain").evaluate("element => element.scrollTop = 0")
-            expect(page.get_by_role("button", name="启动分析")).to_be_visible()
+            expect(page.get_by_role("button", name="启动 Agent")).to_be_visible()
             no_overflow(page)
-            heading = page.get_by_role("heading", name="求职总览")
+            heading = page.get_by_role("heading", name="求职工作台")
             chrome = page.get_by_test_id("stHeader")
             if chrome.is_visible():
                 header_bottom = chrome.bounding_box()["y"] + chrome.bounding_box()["height"]
@@ -138,14 +140,14 @@ def interact(url: str, output: Path, channel: str) -> None:
         page.wait_for_function("""() => document.querySelector(
           '[data-testid="stSidebar"][aria-expanded="true"], [data-testid="stSidebar"][data-collapsed="false"]'
         ) !== null""", timeout=8000)
-        expect(sidebar.get_by_text("岗位工作台", exact=True)).to_be_visible()
-        sidebar.get_by_text("平台管理", exact=True).click()
-        expect(page.get_by_role("heading", name="平台管理")).to_be_visible()
+        expect(sidebar.get_by_text("求职工作台", exact=True)).to_be_visible()
+        sidebar.get_by_text("系统设置", exact=True).click()
+        expect(page.get_by_role("heading", name="系统设置")).to_be_visible()
         expect(page.get_by_text("访问暂停", exact=True)).to_be_visible()
-        expect(page.get_by_role("button", name="恢复平台会话").nth(0)).to_be_disabled()
-        expect(page.get_by_role("button", name="恢复平台会话").nth(1)).to_be_enabled()
-        expect(page.get_by_role("button", name="人工登录").nth(1)).to_be_disabled()
-        sidebar.get_by_text("岗位工作台", exact=True).click()
+        expect(page.get_by_role("button", name="恢复平台会话")).to_be_enabled()
+        expect(page.get_by_role("button", name="人工登录", exact=True)).to_have_count(1)
+        page.screenshot(path=output / "careeragent-settings.png", animations="disabled")
+        sidebar.get_by_text("求职工作台", exact=True).click()
         expect(page.locator(".ca-job")).to_have_count(6)
         page.get_by_role("button", name="下一页").click()
         expect(page.locator(".ca-job")).to_have_count(2)
@@ -174,40 +176,76 @@ def interact(url: str, output: Path, channel: str) -> None:
         expect(target).to_be_focused()
         target.press("Enter")
         expect(page.get_by_role("heading", name="嵌入式开发实习生（虚构）")).to_be_visible()
-        page.get_by_text("准备沟通或简历投递", exact=True).click()
-        page.get_by_role("button", name="生成个性化招呼语").click()
-        expect(page.get_by_role("textbox", name="招呼文案")).to_have_value("您好，我对贵公司的嵌入式开发实习生（虚构）岗位感兴趣。"
-                                                                            "我的相关技能包括Python、ROS2、C++。"
-                                                                            "请问这个岗位目前还在招聘吗？谢谢！")
-        page.get_by_role("button", name="加入待审核").click()
-        expect(page.get_by_text("草稿已加入待审核。")).to_be_visible()
-        expect(page.locator(".ca-metric dd").nth(1)).to_have_text("2")
+        page.get_by_role("tab", name="待审核").click()
+        expect(page.get_by_role("textbox", name="待发送内容")).to_be_visible()
+        page.get_by_role("button", name="确认并打开官网").click()
+        expect(page.get_by_role("heading", name="求职进度")).to_be_visible()
+        expect(page.get_by_role("heading", name="等待官网结果")).to_be_visible()
+        select = page.get_by_test_id("stSelectbox").filter(
+            has=page.get_by_text("核实的官网结果", exact=True)
+        ).locator("[data-baseweb=select], [role=combobox], button[aria-haspopup=listbox]").first
+        select.click()
+        page.get_by_role("option", name="已核实成功", exact=True).click()
+        page.get_by_role("button", name="登记官网结果").click()
+        expect(page.get_by_role("heading", name="等待官网结果")).to_have_count(0)
+        expect(page.locator("strong").filter(has_text="沟通 · 已确认完成")).to_be_visible()
+        page.get_by_role("textbox", name="消息内容").fill("邀请您于 2026年12月19日 14:30 参加线上面试。")
+        page.get_by_role("button", name="保存消息").click()
+        expect(page.get_by_text("分析信号 · 积极", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="确认面试安排")).to_be_visible()
+        page.get_by_role("button", name="确认面试安排").click()
+        expect(page.locator("strong").filter(has_text="已约面试")).to_be_visible()
+        page.get_by_test_id("stMain").evaluate("element => element.scrollTop = 0")
+        page.screenshot(path=output / "careeragent-progress.png", animations="disabled")
 
-        page.get_by_role("button", name="导入岗位").click()
+        sidebar.get_by_text("个人资料", exact=True).click()
+        expect(page.get_by_role("heading", name="个人资料")).to_be_visible()
+        expect(page.get_by_text("查看历史版本")).to_be_visible()
+        page.screenshot(path=output / "careeragent-profile.png", animations="disabled")
+        page.get_by_role("tab", name="求职偏好").click()
+        expect(page.get_by_role("button", name="保存求职偏好")).to_be_visible()
+
+        sidebar.get_by_text("求职工作台", exact=True).click()
+        page.get_by_role("button", name="添加岗位").click()
         dialog = page.get_by_role("dialog")
         expect(dialog).to_be_visible()
-        expect(dialog.get_by_role("textbox", name="职位详情链接")).to_be_visible()
+        dialog.get_by_text("高级导入", exact=True).click()
+        expect(dialog.get_by_role("button", name="导入 JSON", exact=True)).to_be_disabled()
+        expect(dialog.get_by_role("button", name="加载模拟岗位")).to_have_count(0)
+        dialog.get_by_role("textbox", name="粘贴 JD").fill(
+            "岗位名称：机器人算法实习生\n公司：示例智能研究室\n城市：深圳\n"
+            "工作地点：南山科技园\n学历：本科\n内容：研发机器人导航。"
+        )
+        dialog.get_by_role("button", name="解析 JD").click()
+        expect(dialog.get_by_role("textbox", name="公司名称")).to_have_value("示例智能研究室")
         dialog.get_by_role("button", name="保存岗位").click()
-        expect(dialog.get_by_test_id("stAlert")).to_be_visible()
+        expect(dialog).to_be_hidden()
+        expect(page.locator(".ca-metric dd").nth(0)).to_have_text("9")
+
+        sidebar.get_by_text("系统设置", exact=True).click()
+        page.get_by_role("tab", name="定时任务").click()
+        page.get_by_text("启用定时 Agent", exact=True).click()
+        page.get_by_role("button", name="保存定时任务").click()
+        page.get_by_role("tab", name="高级设置").click()
+        page.get_by_text("开发测试模式", exact=True).click()
+        sidebar.get_by_text("求职工作台", exact=True).click()
+        page.get_by_role("button", name="添加岗位").click()
+        dialog.get_by_text("高级导入", exact=True).click()
+        expect(dialog.get_by_role("button", name="加载模拟岗位")).to_be_visible()
         page.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
-
-        page.get_by_role("button", name="导入岗位").click()
-        dialog.get_by_role("tab", name="模拟岗位").click()
-        dialog.get_by_role("button", name="加载模拟岗位").click()
-        expect(page.get_by_text("模拟岗位已加载。")).to_be_visible()
-        page.get_by_role("button", name="启动分析").click()
-        expect(page.get_by_text("分析任务已启动。")).to_be_visible()
-        page.get_by_role("button", name="分析选项").click()
-        page.get_by_role("button", name="刷新岗位").click()
-        expect(page.get_by_role("heading", name="求职总览")).to_be_visible()
+        page.get_by_role("button", name="运行选项").click()
+        page.get_by_role("button", name="暂停 Agent").click()
+        expect(page.get_by_role("button", name="继续 Agent")).to_be_visible()
+        page.get_by_role("button", name="继续 Agent").click()
+        expect(page.locator(".ca-metric dd").nth(1)).not_to_have_text("0", timeout=14000)
         assert not errors, errors
         browser.close()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--screenshots", type=Path, default=PROJECT / "data/ui-redesign/screenshots")
+    parser.add_argument("--screenshots", type=Path, default=PROJECT / "data/workflow-review/screenshots")
     parser.add_argument("--channel", default="msedge")
     parser.add_argument("--port", type=int, default=8514)
     args = parser.parse_args()
@@ -219,7 +257,7 @@ def main() -> None:
         seed(home)
         command = [
             sys.executable, "-m", "streamlit", "run", "streamlit_app.py",
-            "--server.port", str(args.port), "--global.developmentMode=false",
+            "--server.port", str(args.port), "--global.developmentMode=false", "--server.fileWatcherType=none",
         ]
         with (output / "streamlit-smoke.log").open("w", encoding="utf-8") as log:
             server = subprocess.Popen(

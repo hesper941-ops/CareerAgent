@@ -6,7 +6,9 @@ from datetime import UTC, datetime, timedelta
 
 from .agent import AnalysisAgent
 from .config import Paths
+from .intake import collect_authorized
 from .jobs import Jobs
+from .outreach import Outreach
 from .storage import Database, utc_now
 
 HEARTBEAT_TIMEOUT = timedelta(minutes=4)
@@ -20,12 +22,13 @@ class Tasks:
     def settings(self) -> dict:
         return self.db.one("SELECT * FROM task_settings WHERE id=1")
 
-    def update(self, *, paused: bool, enabled: bool, interval: int, now: datetime | None = None) -> None:
+    def update(self, *, paused: bool | None, enabled: bool, interval: int, now: datetime | None = None) -> None:
         if not 1 <= interval <= 10080:
             raise ValueError("执行间隔应为 1 到 10080 分钟。")
         now = now or datetime.now(UTC)
         with self.db.transaction() as conn:
             old = conn.execute("SELECT * FROM task_settings WHERE id=1").fetchone()
+            paused = bool(old["paused"]) if paused is None else paused
             next_run = old["next_run_at"]
             if enabled and (next_run is None or old["interval_minutes"] != interval):
                 next_run = (now + timedelta(minutes=interval)).isoformat(timespec="seconds")
@@ -66,6 +69,14 @@ class Tasks:
                 (trigger, stamp, stamp),
             ).lastrowid
 
+    def set_paused(self, paused: bool) -> None:
+        with self.db.transaction() as conn:
+            conn.execute("UPDATE task_settings SET paused=? WHERE id=1", (paused,))
+            conn.execute(
+                "INSERT INTO operation_logs (action, detail, created_at) VALUES ('agent_pause', ?, ?)",
+                ("已暂停" if paused else "已恢复", utc_now()),
+            )
+
     def pulse(self, run_id: int) -> bool:
         with self.db.transaction() as conn:
             active = conn.execute(
@@ -100,12 +111,16 @@ def execute(
 ) -> None:
     tasks = Tasks(db)
     state = "completed"
-    summary = {"analyzed": 0, "offline_fallback": 0, "revised": 0, "remaining": 0}
+    summary = {"imported": 0, "analyzed": 0, "queued": 0, "offline_fallback": 0, "revised": 0, "remaining": 0}
     try:
         if not tasks.pulse(run_id):
             tasks.finish(run_id, "paused", "任务已暂停。")
             return
         agent, jobs = AnalysisAgent.load(db, paths), Jobs(db)
+        try:
+            summary["imported"] = collect_authorized(paths, jobs)
+        except (OSError, ValueError):
+            tasks.log("authorized_source_error", "授权岗位文件无法读取或未通过格式校验。")
         candidates = agent.candidates(jobs, force)
         key = agent.input_key
         for job in candidates[:limit]:
@@ -122,6 +137,13 @@ def execute(
             else:
                 summary["revised"] += 1
         summary["remaining"] = len(candidates) - summary["analyzed"]
+        if state != "paused":
+            summary["queued"] = Outreach(db).sync_recommendations(
+                key, agent.resumes, agent.model, agent.settings.share_profile, limit,
+                lambda: tasks.pulse(run_id),
+            )
+            if not tasks.pulse(run_id):
+                state = "paused"
     except Exception as exc:
         tasks.finish(run_id, "failed", f"分析中止，异常类型 {type(exc).__name__}。")
         return

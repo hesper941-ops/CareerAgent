@@ -82,13 +82,9 @@
   pointer-events: none;
 }
 .st-key-ca_nav label:has(input[value="0"]) { --ca-nav-icon: "space_dashboard"; }
-.st-key-ca_nav label:has(input[value="1"]) { --ca-nav-icon: "fact_check"; }
-.st-key-ca_nav label:has(input[value="2"]) { --ca-nav-icon: "send"; }
-.st-key-ca_nav label:has(input[value="3"]) { --ca-nav-icon: "forum"; }
-.st-key-ca_nav label:has(input[value="4"]) { --ca-nav-icon: "description"; }
-.st-key-ca_nav label:has(input[value="5"]) { --ca-nav-icon: "language"; }
-.st-key-ca_nav label:has(input[value="6"]) { --ca-nav-icon: "tune"; }
-.st-key-ca_nav label:has(input[value="7"]) { --ca-nav-icon: "schedule"; }
+.st-key-ca_nav label:has(input[value="1"]) { --ca-nav-icon: "timeline"; }
+.st-key-ca_nav label:has(input[value="2"]) { --ca-nav-icon: "description"; }
+.st-key-ca_nav label:has(input[value="3"]) { --ca-nav-icon: "tune"; }
 .st-key-ca_nav [role="radiogroup"] label p { color: var(--ca-muted); font-size: 14px; }
 .st-key-ca_nav [role="radiogroup"] label:hover { background: var(--ca-canvas); }
 .st-key-ca_nav [role="radiogroup"] label:has(input:checked) { background: var(--ca-selected); }

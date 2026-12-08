@@ -83,6 +83,12 @@ MIGRATIONS = (
             id INTEGER PRIMARY KEY, action TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL
         )""",
     ),
+    (
+        "ALTER TABLE applications ADD COLUMN agent_key TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE messages ADD COLUMN interview_hint TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE interviews ADD COLUMN source_message_id INTEGER REFERENCES messages(id)",
+        "CREATE UNIQUE INDEX interview_message ON interviews(source_message_id) WHERE source_message_id IS NOT NULL",
+    ),
 )
 
 
