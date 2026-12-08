@@ -3,13 +3,15 @@
 /backups/
 /config/*
 !/config/preferences.example.yaml
-/.env*
+.env*
 !/.env.example
 *.db
 *.db-*
 *.sqlite*
 *.pem
 *.key
+*.pdf
+*.docx
 /storage_state*.json
 /browser_profiles/
 /playwright/.auth/

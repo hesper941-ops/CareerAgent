@@ -56,6 +56,8 @@ def hard_filters(job: dict, pref: Preferences) -> tuple[list[str], list[str]]:
             advanced = re.search(r"(?:学历要求[:：]?\s*|仅限|须为|要求)(硕士|博士)", description)
             if advanced:
                 degree = advanced.group(1)
+            elif not any(contains(description, item) for item in pref.education):
+                unknown.append("学历要求待核对")
         if degree and not any(contains(degree, item) for item in pref.education):
             rejects.append("学历条件不符合偏好")
     if pref.student_only and any(
