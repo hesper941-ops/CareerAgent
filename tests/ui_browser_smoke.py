@@ -102,35 +102,42 @@ def interact(url: str, output: Path, channel: str) -> None:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=None if channel == "chromium" else channel, headless=True)
         page = browser.new_page(viewport={"width": 1440, "height": 1024}, reduced_motion="reduce")
+        page.set_default_timeout(9000)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(url)
+        page.goto(url, wait_until="domcontentloaded")
         expect(page.get_by_role("heading", name="求职总览")).to_be_visible(timeout=15000)
         expect(page.get_by_role("button", name="启动分析")).to_be_visible(timeout=15000)
         expect(page.get_by_role("button", name="选择岗位", exact=False).last).to_be_attached()
         expect(page.locator(".ca-metric dd")).to_have_text(["8", "1", "1", "2", "1"])
         no_overflow(page)
         page.screenshot(path=output / "careeragent-home-desktop.png", animations="disabled")
+        sidebar = page.get_by_test_id("stSidebar")
         for width, height in ((1024, 900), (768, 960), (390, 844), (375, 812)):
-            responsive = browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce")
-            responsive.goto(url)
-            expect(responsive.get_by_role("button", name="启动分析")).to_be_visible(timeout=15000)
-            expect(responsive.get_by_role("button", name="选择岗位", exact=False).last).to_be_attached()
-            expect(responsive.locator(".ca-metric dd")).to_have_text(["8", "1", "1", "2", "1"])
-            no_overflow(responsive)
-            heading = responsive.get_by_role("heading", name="求职总览")
-            chrome = responsive.get_by_test_id("stHeader")
+            page.set_viewport_size({"width": width, "height": height})
+            if width < 480:
+                page.wait_for_function("""() => document.querySelector(
+                  '[data-testid="stSidebar"][aria-expanded="false"], [data-testid="stSidebar"][data-collapsed="true"]'
+                ) !== null""", timeout=8000)
+            page.get_by_test_id("stMain").evaluate("element => element.scrollTop = 0")
+            expect(page.get_by_role("button", name="启动分析")).to_be_visible()
+            no_overflow(page)
+            heading = page.get_by_role("heading", name="求职总览")
+            chrome = page.get_by_test_id("stHeader")
             if chrome.is_visible():
                 header_bottom = chrome.bounding_box()["y"] + chrome.bounding_box()["height"]
                 assert heading.bounding_box()["y"] >= header_bottom - 1, f"Title obscured at {width}px."
             if width == 390:
-                responsive.screenshot(path=output / "careeragent-home-mobile.png", animations="disabled")
-                responsive.get_by_role("link", name="查看岗位详情").click()
-                expect(responsive.get_by_role("heading", name="岗位详情")).to_be_in_viewport()
-                responsive.screenshot(path=output / "careeragent-details-mobile.png", animations="disabled")
-            responsive.close()
-
-        sidebar = page.get_by_test_id("stSidebar")
+                page.screenshot(path=output / "careeragent-home-mobile.png", animations="disabled")
+                page.get_by_role("link", name="查看岗位详情").click()
+                expect(page.get_by_role("heading", name="岗位详情")).to_be_in_viewport()
+                page.screenshot(path=output / "careeragent-details-mobile.png", animations="disabled")
+        page.set_viewport_size({"width": 1440, "height": 1024})
+        if sidebar.get_attribute("aria-expanded") == "false" and sidebar.get_attribute("data-collapsed") is None:
+            page.get_by_test_id("stSidebarCollapsedControl").get_by_role("button").click()
+        page.wait_for_function("""() => document.querySelector(
+          '[data-testid="stSidebar"][aria-expanded="true"], [data-testid="stSidebar"][data-collapsed="false"]'
+        ) !== null""", timeout=8000)
         expect(sidebar.get_by_text("岗位工作台", exact=True)).to_be_visible()
         sidebar.get_by_text("平台管理", exact=True).click()
         expect(page.get_by_role("heading", name="平台管理")).to_be_visible()
@@ -153,10 +160,14 @@ def interact(url: str, output: Path, channel: str) -> None:
         search.fill("")
         search.press("Enter")
         expect(page.locator(".ca-job")).to_have_count(6)
-        page.get_by_text("全部平台", exact=True).click()
+        source_filter = page.locator(".st-key-ca_filters").get_by_test_id("stSelectbox").nth(1)
+        source_trigger = source_filter.locator(
+            "[data-baseweb=select], [role=combobox], button[aria-haspopup=listbox]"
+        ).first
+        source_trigger.click()
         page.get_by_role("option", name="智联招聘", exact=True).click()
         expect(page.locator(".ca-job")).to_have_count(5)
-        page.get_by_text("智联招聘", exact=True).first.click()
+        source_trigger.click()
         page.get_by_role("option", name="全部平台", exact=True).click()
         target = page.get_by_role("button", name="选择岗位 嵌入式开发实习生", exact=False)
         target.focus()

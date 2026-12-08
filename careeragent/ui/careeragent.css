@@ -31,7 +31,7 @@
 }
 
 /* The app shell controls live outside widget key containers in Streamlit 1.45. */
-[data-testid="stSidebar"][aria-expanded="true"] {
+[data-testid="stSidebar"]:is([aria-expanded="true"], [data-collapsed="false"]) {
   width: 230px !important;
   min-width: 230px !important;
   max-width: min(80vw, 230px);
@@ -43,13 +43,18 @@
 .ca-brand-mark {
   display: grid;
   place-items: center;
+  flex: none;
   width: 36px;
   height: 36px;
   color: white;
   background: var(--ca-primary);
   border-radius: 10px;
 }
-.st-key-ca_nav [role="radiogroup"] { width: 100%; gap: 3px; }
+.st-key-ca_nav,
+.st-key-ca_nav .stRadio,
+.st-key-ca_nav [role="radiogroup"],
+.st-key-ca_nav [role="radiogroup"] > div { width: 100%; }
+.st-key-ca_nav [role="radiogroup"] { gap: 3px; }
 .st-key-ca_nav [role="radiogroup"] label {
   position: relative;
   display: flex;
@@ -62,7 +67,11 @@
   border-radius: 8px;
   cursor: pointer;
 }
-.st-key-ca_nav [role="radiogroup"] label > div:first-of-type { position: absolute; opacity: 0; }
+.st-key-ca_nav [role="radiogroup"] label:not([data-testid="stRadioOption"]) > div:first-of-type,
+.st-key-ca_nav label[data-testid="stRadioOption"] > div > div:first-child:not([data-testid="stMarkdownContainer"]) {
+  position: absolute;
+  opacity: 0;
+}
 .st-key-ca_nav [role="radiogroup"] label::before {
   position: absolute;
   left: 12px;
@@ -72,14 +81,14 @@
   content: var(--ca-nav-icon);
   pointer-events: none;
 }
-.st-key-ca_nav label:nth-of-type(1) { --ca-nav-icon: "space_dashboard"; }
-.st-key-ca_nav label:nth-of-type(2) { --ca-nav-icon: "fact_check"; }
-.st-key-ca_nav label:nth-of-type(3) { --ca-nav-icon: "send"; }
-.st-key-ca_nav label:nth-of-type(4) { --ca-nav-icon: "forum"; }
-.st-key-ca_nav label:nth-of-type(5) { --ca-nav-icon: "description"; }
-.st-key-ca_nav label:nth-of-type(6) { --ca-nav-icon: "language"; }
-.st-key-ca_nav label:nth-of-type(7) { --ca-nav-icon: "tune"; }
-.st-key-ca_nav label:nth-of-type(8) { --ca-nav-icon: "schedule"; }
+.st-key-ca_nav label:has(input[value="0"]) { --ca-nav-icon: "space_dashboard"; }
+.st-key-ca_nav label:has(input[value="1"]) { --ca-nav-icon: "fact_check"; }
+.st-key-ca_nav label:has(input[value="2"]) { --ca-nav-icon: "send"; }
+.st-key-ca_nav label:has(input[value="3"]) { --ca-nav-icon: "forum"; }
+.st-key-ca_nav label:has(input[value="4"]) { --ca-nav-icon: "description"; }
+.st-key-ca_nav label:has(input[value="5"]) { --ca-nav-icon: "language"; }
+.st-key-ca_nav label:has(input[value="6"]) { --ca-nav-icon: "tune"; }
+.st-key-ca_nav label:has(input[value="7"]) { --ca-nav-icon: "schedule"; }
 .st-key-ca_nav [role="radiogroup"] label p { color: var(--ca-muted); font-size: 14px; }
 .st-key-ca_nav [role="radiogroup"] label:hover { background: var(--ca-canvas); }
 .st-key-ca_nav [role="radiogroup"] label:has(input:checked) { background: var(--ca-selected); }
@@ -119,10 +128,12 @@
 .ca-context .ca-icon { font-size: 17px; color: var(--ca-primary); }
 .st-key-ca_home button,
 [class*="st-key-ca_platform_controls_"] button { min-height: 44px; }
+.st-key-ca_header .stElementContainer:has(> .stButton),
+.st-key-ca_taskbar .stElementContainer:has(> .stPopover) { width: 100%; }
 .st-key-ca_header .stButton button { width: 100%; white-space: nowrap; font-weight: 650; }
 .st-key-ca_header [data-testid="stHorizontalBlock"] { gap: 10px; }
 .st-key-ca_taskbar .stPopover { display: flex; justify-content: flex-end; }
-.ca-metrics {
+.st-key-ca_home .ca-metrics {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
@@ -158,6 +169,7 @@
   border: 1px solid var(--ca-border);
   border-radius: var(--ca-radius);
 }
+.st-key-ca_list, .st-key-ca_detail { background: var(--ca-paper); border-radius: var(--ca-radius); }
 .st-key-ca_list h2, .st-key-ca_detail h2 { margin: 0; padding: 0; font-size: 19px; font-weight: 720; letter-spacing: -.015em; }
 .ca-panel-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ca-detail-jump { display: none; font-size: 13px; font-weight: 600; color: var(--ca-primary); }
@@ -240,7 +252,7 @@
 @media (max-width: 760px) {
   .stMain .block-container { padding: 68px 14px 32px; }
   .st-key-ca_home h1 { font-size: 28px; }
-  .ca-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .st-key-ca_home .ca-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .ca-metric { min-height: 95px; padding: 11px; }
 }
 @media (max-width: 480px) {
@@ -253,7 +265,7 @@
   }
   .st-key-ca_taskbar .stColumn:first-child { flex: 1 1 auto; min-width: 0; }
   .st-key-ca_taskbar .stColumn:last-child { flex: 0 0 auto; width: auto; min-width: 0; }
-  .ca-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-key-ca_home .ca-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .st-key-ca_filters [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
   .st-key-ca_filters [data-testid="stColumn"] { min-width: min(100%, 110px); flex: 1 1 100px; }
   .st-key-ca_filters [data-testid="stColumn"]:first-child { flex: 1 1 100%; }

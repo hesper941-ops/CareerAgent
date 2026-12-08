@@ -81,6 +81,8 @@ $env:PYTHONPATH = (Get-Location).Path
 .\.venv\Scripts\python.exe tests/ui_browser_smoke.py
 ```
 
+2026 年 12 月 9 日验收结果。Streamlit 1.45.1 和 1.68.0 分别通过 15 项 Pytest 测试和 Edge 浏览器验证，Ruff 与 Git 差异检查通过。原型需要人工确认视觉风格。
+
 ## 设计参考
 
 - [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)
