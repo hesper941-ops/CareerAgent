@@ -1,0 +1,9 @@
+cities: []
+areas: []
+strict_area: false
+employment: []
+education: []
+student_only: false
+directions: []
+excluded_keywords: []
+min_score: 55
