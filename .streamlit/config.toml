@@ -8,11 +8,21 @@ gatherUsageStats = false
 
 [client]
 showErrorDetails = "none"
+toolbarMode = "minimal"
 
 [theme]
 base = "light"
-primaryColor = "#176b60"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f0f6f4"
-textColor = "#162a28"
+primaryColor = "#0E706B"
+backgroundColor = "#F3F6FA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#162636"
 font = "sans serif"
+baseRadius = "8px"
+borderColor = "#DCE5ED"
+showWidgetBorder = true
+showSidebarBorder = true
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#E8F4F3"
+textColor = "#162636"

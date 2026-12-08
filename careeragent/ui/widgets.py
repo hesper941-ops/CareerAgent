@@ -33,7 +33,7 @@ class BrowserWindows:
             if active is not None and active.poll() is None:
                 raise ValueError("该平台窗口已打开。请关闭原窗口，再从 CareerAgent 打开新入口。")
             if read_status(paths.data, platform) == BrowserState.PAUSED and not resume:
-                raise ValueError("该平台会话已暂停。处理验证后可在岗位工作台恢复。")
+                raise ValueError("该平台会话已暂停。处理验证后可在平台管理恢复。")
             command = [
                 sys.executable, "-m", "careeragent.platforms.browser",
                 platform_key, "--data-dir", str(paths.data), "--url", url,

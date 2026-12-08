@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
@@ -19,7 +20,9 @@ def test_dashboard_mock_workflow(tmp_path, monkeypatch):
     app = AppTest.from_file(str(APP), default_timeout=12).run()
     assert not app.exception
     db = Database(Paths(tmp_path).db)
-    labeled(app.button, "加载模拟岗位").click().run()
+    sample = APP.parent / "examples/jobs.synthetic.json"
+    Jobs(db).import_batch(json.loads(sample.read_text(encoding="utf-8")))
+    app.run()
     assert not app.exception
     assert len(Jobs(db).catalog()) == 2
     labeled(app.button, "生成个性化招呼语").click().run()
@@ -40,6 +43,6 @@ def test_dashboard_mock_workflow(tmp_path, monkeypatch):
     assert not app.exception
     assert Outreach(db).applications()[0]["status"] == "sent"
     app = AppTest.from_file(str(APP), default_timeout=12).run()
-    for page in ("投递记录", "沟通与面试", "简历知识库", "偏好与 API", "运行管理"):
+    for page in ("投递记录", "沟通与面试", "简历知识库", "平台管理", "偏好与 API", "运行管理"):
         labeled(app.radio, "工作台").set_value(page).run()
         assert not app.exception, page
