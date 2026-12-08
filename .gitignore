@@ -1,0 +1,33 @@
+# Local data and secrets
+/data/
+/backups/
+/config/*
+!/config/preferences.example.yaml
+/.env*
+!/.env.example
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.key
+/storage_state*.json
+/browser_profiles/
+/playwright/.auth/
+/resumes/
+/personal/
+*.log
+
+# Python, tooling and editors
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+.streamlit/secrets.toml
+.vscode/
+.idea/
