@@ -49,7 +49,7 @@ python -m venv .venv
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -q --basetemp .pytest_cache/run-tmp
+.\.venv\Scripts\python.exe -m pytest -q --basetemp .pytest-run
 ```
 
 开发阶段见 [开发计划](docs/plan.md)，验证范围见 [测试报告](docs/test-report.md)，版本变动见 [CHANGELOG](CHANGELOG.md)。
