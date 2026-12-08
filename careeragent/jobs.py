@@ -171,7 +171,8 @@ class Jobs:
 
     def catalog(self) -> list[dict]:
         return self.db.all(
-            """SELECT j.*, a.state, a.score, a.reason, a.direction, a.source, a.flags, a.input_key
+            """SELECT j.*, a.state, a.score, a.reason, a.direction, a.source, a.flags, a.input_key,
+                      a.created_at AS analyzed_at
                FROM jobs j LEFT JOIN analyses a ON a.job_id=j.id AND a.revision=j.revision
                ORDER BY a.score DESC, j.id DESC"""
         )

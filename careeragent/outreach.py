@@ -123,7 +123,7 @@ class Outreach:
 
     def transition(
         self, application_id: int, state: str, *, confirmed: bool, note: str = "",
-        reviewed: dict | None = None,
+        reviewed: dict | None = None, sent_message: str | None = None,
     ) -> None:
         prior_states = {
             "approved": {"pending"},
@@ -154,10 +154,13 @@ class Outreach:
             )
             self._event(conn, application_id, state, note)
             if state == "sent" and row["kind"] == "greet":
+                content = row["message"] if sent_message is None else sent_message.strip()
+                if not 0 < len(content) <= 5000:
+                    raise ValueError("请填写实际发送的招呼文案，最多 5000 字。")
                 conn.execute(
                     """INSERT INTO messages (job_id, direction, content, signal, created_at)
                        VALUES (?, 'me', ?, 'neutral', ?)""",
-                    (row["job_id"], row["message"], utc_now()),
+                    (row["job_id"], content, utc_now()),
                 )
 
 

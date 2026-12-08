@@ -68,6 +68,21 @@ MIGRATIONS = (
         "CREATE INDEX interviews_job ON interviews(job_id, id)",
         "CREATE INDEX feedback_job ON feedback(job_id, id)",
     ),
+    (
+        """CREATE TABLE task_settings (
+            id INTEGER PRIMARY KEY CHECK(id=1), paused INTEGER NOT NULL,
+            schedule_enabled INTEGER NOT NULL, interval_minutes INTEGER NOT NULL, next_run_at TEXT
+        )""",
+        "INSERT INTO task_settings VALUES (1, 0, 0, 60, NULL)",
+        """CREATE TABLE task_runs (
+            id INTEGER PRIMARY KEY, trigger TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT NOT NULL,
+            heartbeat_at TEXT NOT NULL, finished_at TEXT, summary TEXT NOT NULL DEFAULT ''
+        )""",
+        "CREATE UNIQUE INDEX single_active_task ON task_runs(status) WHERE status='running'",
+        """CREATE TABLE operation_logs (
+            id INTEGER PRIMARY KEY, action TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL
+        )""",
+    ),
 )
 
 
