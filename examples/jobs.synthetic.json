@@ -1,0 +1,35 @@
+[
+  {
+    "platform": "boss",
+    "url": "https://www.zhipin.com/job_detail/CAREERAGENT_DEMO_ROBOT.html",
+    "title": "机器人强化学习运动控制实习生（虚构）",
+    "company": "模拟机器人实验室有限公司",
+    "city": "深圳",
+    "area": "南山科技园",
+    "employment": "日常实习",
+    "education": "本科及以上",
+    "jd": "模拟数据。使用 Python、Isaac Lab 和 MuJoCo 开展足式机器人强化学习运动控制实验。"
+  },
+  {
+    "platform": "zhilian",
+    "url": "https://jobs.zhaopin.com/CC_DEMO_ROBOT.htm",
+    "title": "机器人强化学习运动控制实习生（虚构）",
+    "company": "模拟机器人实验室",
+    "city": "深圳市",
+    "area": "南山科技园",
+    "employment": "实习",
+    "education": "本科",
+    "jd": "模拟数据。负责机器人仿真和运动控制。"
+  },
+  {
+    "platform": "zhilian",
+    "url": "https://jobs.zhaopin.com/CC_DEMO_EMBEDDED.htm",
+    "title": "嵌入式开发实习生（虚构）",
+    "company": "示例嵌入式工作室",
+    "city": "深圳",
+    "area": "南山区大冲",
+    "employment": "实习",
+    "education": "本科",
+    "jd": "模拟数据。使用 C++、STM32 和 FreeRTOS 完成传感器接口开发。"
+  }
+]

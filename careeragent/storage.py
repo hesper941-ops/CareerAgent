@@ -13,6 +13,27 @@ MIGRATIONS = (
             UNIQUE(label, version), UNIQUE(label, digest)
         )""",
     ),
+    (
+        """CREATE TABLE jobs (
+            id INTEGER PRIMARY KEY, signature TEXT NOT NULL, title TEXT NOT NULL,
+            company TEXT NOT NULL, city TEXT NOT NULL, area TEXT NOT NULL,
+            employment TEXT NOT NULL, education TEXT NOT NULL, jd TEXT NOT NULL,
+            revision INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX jobs_signature ON jobs(signature)",
+        """CREATE TABLE job_sources (
+            id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id),
+            platform TEXT NOT NULL, source_key TEXT NOT NULL, url TEXT NOT NULL,
+            imported_at TEXT NOT NULL, UNIQUE(platform, source_key)
+        )""",
+        "CREATE INDEX sources_job ON job_sources(job_id)",
+        """CREATE TABLE analyses (
+            job_id INTEGER PRIMARY KEY REFERENCES jobs(id), revision INTEGER NOT NULL,
+            input_key TEXT NOT NULL, state TEXT NOT NULL, score INTEGER NOT NULL,
+            reason TEXT NOT NULL, direction TEXT NOT NULL, source TEXT NOT NULL,
+            flags TEXT NOT NULL, created_at TEXT NOT NULL
+        )""",
+    ),
 )
 
 
