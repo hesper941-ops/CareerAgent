@@ -14,7 +14,7 @@ import httpx
 from playwright.sync_api import expect, sync_playwright
 
 from careeragent.agent import AnalysisAgent
-from careeragent.config import PROJECT, Paths
+from careeragent.config import PROJECT, Paths, Preferences
 from careeragent.followup import Followup
 from careeragent.jobs import Jobs
 from careeragent.knowledge import Knowledge
@@ -28,6 +28,11 @@ from careeragent.ui.widgets import SHANGHAI
 
 def seed(home: Path) -> None:
     paths = Paths(home)
+    Preferences.from_dict({
+        "cities": ["深圳"], "areas": ["科技园", "高新园", "大冲", "粤海", "生态园"],
+        "strict_area": True, "employment": ["实习"], "education": ["本科"],
+        "directions": ["机器人算法", "机器人开发", "强化学习运动控制", "嵌入式开发", "机器人产品经理"],
+    }).save(paths)
     db = Database(paths.db)
     db.initialize()
     jobs = Jobs(db)

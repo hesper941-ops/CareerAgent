@@ -16,7 +16,7 @@ def labeled(widgets, label):
     return next(widget for widget in widgets if widget.label == label)
 
 
-def test_dashboard_mock_workflow(tmp_path, monkeypatch):
+def test_dashboard_mock_workflow(tmp_path, monkeypatch, configured_preferences):
     monkeypatch.setenv("CAREERAGENT_HOME", str(tmp_path))
     app = AppTest.from_file(str(APP), default_timeout=15).run()
     assert not app.exception

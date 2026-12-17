@@ -21,6 +21,7 @@ from careeragent.storage import Database
 FIXTURE = Path(__file__).parents[1] / "examples" / "jobs.synthetic.json"
 
 
+@pytest.mark.usefixtures("configured_preferences")
 def test_authorized_intake_ranks_and_drafts_once(tmp_path):
     paths = Paths(tmp_path)
     db = Database(paths.db)
@@ -68,6 +69,7 @@ def test_authorized_intake_ranks_and_drafts_once(tmp_path):
     assert Followup(db).messages(row["job_id"])[0]["content"] == "实际发送的文案。"
 
 
+@pytest.mark.usefixtures("configured_preferences")
 def test_local_jd_requires_source_before_review(tmp_path):
     paths = Paths(tmp_path)
     db = Database(paths.db)
@@ -86,6 +88,7 @@ def test_local_jd_requires_source_before_review(tmp_path):
     assert Outreach(db).applications()[0]["status"] == "pending"
 
 
+@pytest.mark.usefixtures("configured_preferences")
 def test_only_automatically_withdrawn_drafts_can_return(tmp_path):
     paths = Paths(tmp_path)
     db = Database(paths.db)

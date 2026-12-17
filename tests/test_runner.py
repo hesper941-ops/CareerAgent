@@ -3,6 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from careeragent.agent import AnalysisAgent
 from careeragent.config import Paths
 from careeragent.jobs import Jobs
@@ -37,6 +39,7 @@ def test_schedule_due_pause_and_exclusivity(tmp_path):
     assert tasks.history()[1]["status"] == "interrupted"
 
 
+@pytest.mark.usefixtures("configured_preferences")
 def test_execute_caches_and_reports_updates(tmp_path, monkeypatch):
     paths = Paths(tmp_path)
     db = Database(paths.db)

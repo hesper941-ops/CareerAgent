@@ -3,19 +3,18 @@ from pathlib import Path
 
 import pytest
 
-from careeragent.config import Paths, Preferences
 from careeragent.jobs import Jobs
 from careeragent.matching import analyze
 from careeragent.storage import Database
 
 
 @pytest.fixture
-def sample(tmp_path):
+def sample(tmp_path, configured_preferences):
     db = Database(tmp_path / "jobs.sqlite3")
     db.initialize()
     sample_file = Path(__file__).resolve().parents[1] / "examples" / "jobs.synthetic.json"
     data = json.loads(sample_file.read_text(encoding="utf-8"))
-    return Jobs(db), data, Preferences.load(Paths(tmp_path))
+    return Jobs(db), data, configured_preferences
 
 
 def test_cross_platform_dedupe_and_same_platform_variants(sample):

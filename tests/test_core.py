@@ -26,7 +26,7 @@ def test_preferences_and_api_settings(tmp_path, monkeypatch):
         monkeypatch.delenv("DEEPSEEK_" + key, raising=False)
     paths = Paths(tmp_path)
     defaults = Preferences.load(paths)
-    assert defaults.cities == ("深圳",)
+    assert not defaults.cities and not defaults.directions
     saved = replace(defaults, cities=("广州",), min_score=75)
     saved.save(paths)
     assert Preferences.load(paths) == saved

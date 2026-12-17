@@ -16,7 +16,7 @@ from careeragent.storage import Database
 
 
 @pytest.fixture
-def workflow(tmp_path):
+def workflow(tmp_path, configured_preferences):
     db = Database(tmp_path / "workflow.sqlite3")
     db.initialize()
     jobs = Jobs(db)
